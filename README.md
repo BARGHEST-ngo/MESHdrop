@@ -10,7 +10,15 @@ MESHdrop sends a file straight from one desktop to another, wherever they are. T
 
 Download the build for your system from [Releases](https://github.com/BARGHEST-ngo/meshdrop/releases).
 
-**Linux** needs WebKitGTK 6 installed. Many desktops already have it. If MESHdrop fails to start with `libwebkitgtk-6.0.so.4: cannot open shared object file`, install it:
+**Linux:** download the package for your distro from the release.
+
+| Distro | Download | Install with |
+| --- | --- | --- |
+| Ubuntu 24.04+ / Debian 13+ | `.deb` | `sudo apt install ./meshdrop_*_amd64.deb` |
+| Fedora | `.rpm` | `sudo dnf install ./meshdrop-*.x86_64.rpm` |
+| Arch | `.pkg.tar.zst` | `sudo pacman -U meshdrop-*-x86_64.pkg.tar.zst` |
+
+For other distros, use the `linux-amd64.tar.gz` build. It needs WebKitGTK 6 installed. Many desktops already have it. If MESHdrop fails to start with `libwebkitgtk-6.0.so.4: cannot open shared object file`, install it:
 
 | Distro | Command |
 | --- | --- |
@@ -52,3 +60,7 @@ Each link and PIN works for a single transfer.
 **What relays can see.** By default MESHdrop uses Tailscale's public DERP relays. The contents are encrypted, but a relay can see which IP addresses connected, when, and roughly how much data was sent.
 
 **Keep the link private.** Anyone with the link and the PIN can connect while the pairing is open. Share them only with the person you're sending to.
+
+## License
+
+MESHdrop is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE).
