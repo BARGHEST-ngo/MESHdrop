@@ -73,7 +73,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           wails3 task linux:build
-          mkdir -p dist
+          mkdir -p dist pkg
           # tar keeps the executable bit; zip doesn't.
           tar -czf "dist/$ASSET.tar.gz" LICENSE -C bin meshdrop
 
