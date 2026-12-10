@@ -1,8 +1,8 @@
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
-import "@fontsource/ibm-plex-sans/700.css";
-import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/fira-sans/400.css";
+import "@fontsource/fira-sans/500.css";
+import "@fontsource/fira-sans/600.css";
+import "@fontsource/fira-mono/400.css";
+import "@fontsource/fira-mono/500.css";
 import "./style.css";
 
 import {Clipboard, Events} from "@wailsio/runtime";
@@ -11,8 +11,35 @@ import {ReceiveService, SendService} from "../bindings/github.com/DWoodhouse22/m
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 
 // ============================================================
-// Frame: screens, header word, footer, message line
+// Frame: icons, screens, message line
 // ============================================================
+
+// macOS draws its window buttons over the top-left of the band.
+if (/Mac/.test(navigator.platform)) {
+    document.documentElement.classList.add("is-mac");
+}
+
+// Icons are written once here and stamped into every <svg class="i-…">.
+const ICONS: Record<string, string> = {
+    "i-done": `<circle cx="22" cy="22" r="20" stroke-width="2.5"/><path d="M13 22.5l6 6 12-13" stroke-width="3"/>`,
+    "i-declined": `<circle cx="22" cy="22" r="20" stroke-width="2.5"/><path d="M15 15l14 14M29 15L15 29" stroke-width="3"/>`,
+    "i-failed": `<circle cx="22" cy="22" r="20" stroke-width="2.5"/><path d="M22 12v13" stroke-width="3"/><path d="M22 31.5h.01" stroke-width="4"/>`,
+};
+
+function stampIcon(svg: SVGElement, name: string) {
+    svg.setAttribute("viewBox", "0 0 44 44");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2.2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.innerHTML = ICONS[name];
+}
+
+for (const name of Object.keys(ICONS)) {
+    document.querySelectorAll<SVGElement>(`svg.${name}`).forEach((svg) => stampIcon(svg, name));
+}
 
 const screens = {
     "home": el("screen-home"),
@@ -32,22 +59,14 @@ const screens = {
 type Screen = keyof typeof screens;
 let current: Screen = "home";
 
-const contextEl = el("context");
-const footDot = el("foot-dot");
-const footText = el("foot-text");
 const messageEl = el("message");
 
-// Shows one screen and takes the header word and footer line from its
-// data-* attributes. Clears any message from the previous screen.
+// Shows one screen. Clears any message from the previous screen.
 function show(screen: Screen) {
     current = screen;
     for (const [name, section] of Object.entries(screens)) {
         section.hidden = name !== screen;
     }
-    const s = screens[screen];
-    contextEl.textContent = s.dataset.context ?? "";
-    footText.textContent = s.dataset.footer ?? "";
-    footDot.hidden = !("dot" in s.dataset);
     clearMessage();
 }
 
@@ -83,17 +102,12 @@ function formatSize(bytes: number): string {
     return `${i === 0 ? bytes : bytes.toFixed(1)} ${units[i]}`;
 }
 
-// "name · size". textContent only, so odd file names (including ones chosen
+// "name, size". textContent only, so odd file names (including ones chosen
 // by a remote sender) can't inject HTML.
 function renderFile(target: HTMLElement, f: FileMeta) {
     const name = document.createElement("strong");
     name.textContent = f.name;
-    target.replaceChildren(name, ` · ${formatSize(f.size)}`);
-}
-
-function dirOf(path: string): string {
-    const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-    return i > 0 ? path.slice(0, i) : path;
+    target.replaceChildren(name, `, ${formatSize(f.size)}`);
 }
 
 // ---- Progress cards ----
@@ -114,6 +128,13 @@ function setProgress(card: HTMLElement, done: number, total: number) {
     card.querySelector<HTMLElement>(".bytes")!.textContent = `${formatSize(done)} of ${formatSize(total)}`;
 }
 
+function clockTime(d: Date): string {
+    return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+}
+
+// A PIN expires 10 minutes after the pairing opens (see README, Privacy).
+const PIN_LIFETIME_MS = 10 * 60 * 1000;
+
 // ---- Failed screen (shared by both sides) ----
 
 function showFailed(opts: {
@@ -125,7 +146,6 @@ function showFailed(opts: {
 }) {
     const {side, file, peer, detail, progress} = opts;
     show("failed");
-    contextEl.textContent = side === "send" ? "Sending" : "Receiving";
 
     const at = progress ? ` at ${Math.floor((progress.done / Math.max(progress.total, 1)) * 100)}%` : "";
     if (side === "receive") {
@@ -139,19 +159,16 @@ function showFailed(opts: {
     }
     failedRetry = side === "receive" ? openReceiveForm : () => startSend(el<HTMLButtonElement>("failed-retry"));
 
-    el("failed-fact-name").textContent = file?.name ?? "—";
+    el("failed-name").textContent = file?.name ?? "—";
 
-    const showProgress = progress !== null;
-    el("failed-fact-progress-label").textContent = side === "receive" ? "Received" : "Sent";
-    el("failed-fact-progress-label").hidden = !showProgress;
-    el("failed-fact-progress").hidden = !showProgress;
+    el("failed-progress-label").textContent = side === "receive" ? "Received" : "Sent";
+    el("failed-progress-row").hidden = progress === null;
     if (progress) {
-        el("failed-fact-progress").textContent = `${formatSize(progress.done)} of ${formatSize(progress.total)}`;
+        el("failed-progress").textContent = `${formatSize(progress.done)} of ${formatSize(progress.total)}`;
     }
 
     // Only the receiver writes to disk; its .part file is deleted on failure.
-    el("failed-fact-disk-label").hidden = side !== "receive";
-    el("failed-fact-disk").hidden = side !== "receive";
+    el("failed-disk-row").hidden = side !== "receive";
 
     el("failed-detail").textContent = detail || "connection lost";
 }
@@ -208,6 +225,8 @@ async function startSend(button: HTMLButtonElement) {
         renderFile(el("send-file"), sendFile);
         el("pin").textContent = `${info.pin.slice(0, 3)} ${info.pin.slice(3)}`;
         el("address").textContent = info.address;
+        el("send-expires").textContent =
+            `At ${clockTime(new Date(Date.now() + PIN_LIFETIME_MS))}, or after 3 wrong PINs`;
         copyBtn.textContent = "Copy link";
         sendActive = true;
         show("send-waiting");
@@ -248,6 +267,7 @@ el("sending-cancel").addEventListener("click", cancelSend);
 Events.On("send:connected", (ev) => {
     if (!sendActive) return;
     peerName = ev.data || "unnamed device";
+    el("connected-title").textContent = `Connected to ${peerName}`;
     el("peer-name").textContent = peerName;
     if (sendFile) renderFile(el("connected-file"), sendFile);
     show("send-connected");
@@ -272,11 +292,10 @@ Events.On("send:progress", (ev) => {
 Events.On("send:complete", async () => {
     if (!sendActive) return;
     await stopSend();
-    el("sent-name").textContent = sendFile?.name ?? "";
     el("sent-peer").textContent = peerName;
-    el("sent-fact-name").textContent = sendFile?.name ?? "";
-    el("sent-fact-size").textContent = sendFile ? formatSize(sendFile.size) : "";
-    el("sent-fact-peer").textContent = peerName;
+    el("sent-name").textContent = sendFile?.name ?? "";
+    el("sent-size").textContent = sendFile ? formatSize(sendFile.size) : "";
+    el("sent-to").textContent = peerName;
     show("send-sent");
 });
 
@@ -284,7 +303,7 @@ Events.On("send:declined", async () => {
     if (!sendActive) return;
     await stopSend();
     el("declined-peer").textContent = peerName;
-    el("declined-name").textContent = sendFile?.name ?? "";
+    if (sendFile) renderFile(el("declined-file"), sendFile);
     show("send-declined");
 });
 
@@ -315,6 +334,7 @@ const receiveForm = el<HTMLFormElement>("receive-form");
 const receiveAddress = el<HTMLTextAreaElement>("receive-address");
 const receivePin = el<HTMLInputElement>("receive-pin");
 const receiveConnect = el<HTMLButtonElement>("receive-connect");
+const receiveError = el("receive-error");
 const acceptBtn = el<HTMLButtonElement>("offer-accept");
 const declineBtn = el<HTMLButtonElement>("offer-decline");
 const receiveProgress = el("receive-progress");
@@ -358,9 +378,26 @@ function updateConnectEnabled() {
     receiveConnect.disabled = receiveAddress.value.trim() === "" || receivePin.value.length !== 6;
 }
 
+// Shown under the PIN field. The PIN is marked wrong only when the error
+// is about the PIN; other errors (unreachable, timed out) leave it alone.
+function showFormError(err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(err);
+    receiveError.textContent = msg;
+    receiveError.hidden = false;
+    receivePin.setAttribute("aria-invalid", String(/pin/i.test(msg)));
+}
+
+function clearFormError() {
+    receiveError.textContent = "";
+    receiveError.hidden = true;
+    receivePin.removeAttribute("aria-invalid");
+}
+
 function openReceiveForm() {
     receiveAddress.value = "";
     receivePin.value = "";
+    clearFormError();
     updateConnectEnabled();
     show("receive-form");
     receiveAddress.focus();
@@ -369,8 +406,12 @@ function openReceiveForm() {
 el("receive").addEventListener("click", openReceiveForm);
 el("receive-back").addEventListener("click", () => show("home"));
 
-receiveAddress.addEventListener("input", updateConnectEnabled);
+receiveAddress.addEventListener("input", () => {
+    clearFormError();
+    updateConnectEnabled();
+});
 receivePin.addEventListener("input", () => {
+    clearFormError();
     receivePin.value = receivePin.value.replace(/\D/g, "").slice(0, 6); // digits only
     updateConnectEnabled();
 });
@@ -386,6 +427,8 @@ receiveForm.addEventListener("submit", async (e) => {
     offer = null;
     savePath = "";
     receiveProgressNow = null;
+    clearFormError();
+    el("connecting-link").textContent = receiveAddress.value.trim();
     show("receive-connecting");
     try {
         await ReceiveService.Connect(receiveAddress.value.trim(), receivePin.value);
@@ -397,7 +440,7 @@ receiveForm.addEventListener("submit", async (e) => {
         if (mine === attempt) {
             receiveActive = false;
             show("receive-form"); // keeps what they typed, so a typo is easy to fix
-            showError(err);
+            showFormError(err);
         }
     }
 });
@@ -431,9 +474,9 @@ acceptBtn.addEventListener("click", async () => {
         }
         savePath = path;
 
-        if (offer) renderFile(el("receiving-file"), offer);
+        el("receiving-name").textContent = offer?.name ?? "";
         el("receiving-dest").textContent = savePath;
-        el("receiving-dest-block").hidden = savePath === "";
+        el("receiving-dest-row").hidden = savePath === "";
         resetProgress(receiveProgress);
         show("receive-receiving");
     } catch (err) {
@@ -468,14 +511,10 @@ Events.On("receive:complete", () => {
     if (!receiveActive) return;
     hangUpAfterFlush();
 
-    const name = document.createElement("strong");
-    name.textContent = offer?.name ?? "The file";
-    el("saved-line").replaceChildren(name, savePath ? ` was saved to ${dirOf(savePath)}.` : " has been saved.");
-    el("saved-fact-name").textContent = offer?.name ?? "";
-    el("saved-fact-size").textContent = offer ? formatSize(offer.size) : "";
-    el("saved-fact-dest").textContent = savePath ? dirOf(savePath) : "";
-    el("saved-fact-dest-label").hidden = savePath === "";
-    el("saved-fact-dest").hidden = savePath === "";
+    el("saved-name").textContent = offer?.name ?? "";
+    el("saved-size").textContent = offer ? formatSize(offer.size) : "";
+    el("saved-dest").textContent = savePath;
+    el("saved-dest-row").hidden = savePath === "";
 
     show("receive-saved");
 });
